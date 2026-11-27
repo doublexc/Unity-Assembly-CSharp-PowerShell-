@@ -16,13 +16,26 @@
 3. วางโค้ดด้านล่างลงไปแล้วกด **Enter**
 
 ```powershell
-$asm = [Reflection.Assembly]::LoadFrom("D:\game\Flotsam\Flotsam\Flotsam_Data\Managed\Assembly-CSharp.dll")
-$types = try { $asm.GetTypes() } catch { $_.Exception.Types }
+$managed = "D:\game\Flotsam\Flotsam\Flotsam_Data\Managed"
+$handler = [ResolveEventHandler]{
+    param($s, $e)
+    $p = Join-Path $managed (($e.Name -split ',')[0] + ".dll")
+    if (Test-Path $p) { return [Reflection.Assembly]::LoadFrom($p) }
+    return $null
+}
+[AppDomain]::CurrentDomain.add_AssemblyResolve($handler)
+
+$asm = [Reflection.Assembly]::LoadFrom("$managed\Assembly-CSharp.dll")
+$types = try { $asm.GetTypes() } catch { $_.Exception.InnerException.Types }
+$flags = [Reflection.BindingFlags]"Public,NonPublic,Instance,Static,DeclaredOnly"
+
 $types | Where-Object { $_ } | ForEach-Object {
     "=== " + $_.FullName + " ==="
-    $_.GetFields([Reflection.BindingFlags]"Public,NonPublic,Instance,Static,DeclaredOnly") | ForEach-Object { "  [Var] " + $_.FieldType.Name + " " + $_.Name }
-    $_.GetMethods([Reflection.BindingFlags]"Public,NonPublic,Instance,Static,DeclaredOnly") | ForEach-Object { "  [Func] " + $_.ToString() }
+    try { $_.GetFields($flags) | ForEach-Object { "  [Var] " + $_.FieldType.Name + " " + $_.Name } } catch {}
+    try { $_.GetMethods($flags) | ForEach-Object { "  [Func] " + $_.ToString() } } catch {}
 } | Out-File "D:\game\Flotsam\Flotsam\dump_names.txt" -Encoding UTF8
+
+[AppDomain]::CurrentDomain.remove_AssemblyResolve($handler)
 ```
 
 ## ตัวอย่างผลลัพธ์ (`dump_names.txt`)
